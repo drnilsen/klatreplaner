@@ -161,7 +161,15 @@ function newId(){ return Date.now().toString(36)+Math.random().toString(36).slic
 
 /* skjema-tilstand. fri = slider 0 (bare park) til 100 (bare frikjøring) */
 function blank(){ return {dato:today(),topptur:false,sted:"",fjell:"",timer:3,fri:50,fx:null,fy:null,ovde:"",triks:"",stjerner:0,editId:null,annen:false}; }
-let F=blank(), MSG=null, SEASON=null, DEL=null;
+let F=blank(), MSG=null, SEASON=null, DEL=null, DEMO=true;
+/* eksempelsesong som vises i Sesong-fanen så lenge loggen er tom. Lagres aldri. Føre: [mykt 0-100, tørt 0-100] */
+function dAgo(n){ const d=new Date(); d.setDate(d.getDate()-n); return ymd(d); }
+function demoLog(){ const P=[30,70], H=[10,60], N=[75,80], PU=[95,95], IS=[0,40], SK=[20,85]; return [
+  [44,0,"Tusten",3,80,P,"Switch 180",4],[37,0,"Tusten",4,70,H,"",3],[36,0,"Bjorli",5,30,N,"",4],
+  [30,0,"Skorgedalen",3,90,P,"360 mute",5],[23,1,"Blåtind",5,null,PU,"",5],[22,0,"Tusten",2.5,100,IS,"Frontside boardslide",3],
+  [16,0,"Bjorli",6,20,PU,"",5],[15,0,"Bjorli",4,60,P,"Backflip",5],[9,1,"Kolåstind",6,null,SK,"",4],
+  [8,0,"Tusten",3,80,P,"Switch 540, 270 on",4],[3,1,"Slogen",7,null,PU,"",5],[2,0,"Skorgedalen",2,100,H,"",3],[1,0,"Tusten",3.5,70,N,"",4]
+ ].map((r,i)=>({id:"demo"+i,dato:dAgo(r[0]),topptur:!!r[1],sted:r[2],timer:r[3],park:r[4],fx:r[5][0],fy:r[5][1],ovde:"",triks:r[6],stjerner:r[7]})); }
 
 function quickPlaces(){ /* de tre faste først, så andre anlegg han har brukt mest */
   const other=countBy(LOG.filter(e=>!e.topptur&&!HURTIG.some(h=>sameKey(h,e.sted))),e=>e.sted).slice(0,3).map(x=>x[0]);
@@ -231,13 +239,15 @@ function weekChart(ws){ /* søylediagram: skidager per uke */
 
 function viewSesong(){
   const ss=seasons(); if(SEASON==null||!ss.includes(SEASON)) SEASON=ss[0];
-  const list=LOG.filter(e=>seasonOf(e.dato)===SEASON).sort((a,b)=>a.dato.localeCompare(b.dato)), dates=uniqueDates(list), n=dates.length;
+  const demo=DEMO&&!LOG.length;
+  const list=(demo?demoLog():LOG.filter(e=>seasonOf(e.dato)===SEASON)).sort((a,b)=>a.dato.localeCompare(b.dato)), dates=uniqueDates(list), n=dates.length;
   const steder=countBy(list.filter(e=>!e.topptur),e=>e.sted), turer=list.filter(e=>e.topptur), fore=list.filter(e=>e.fx!=null&&e.fy!=null);
   const mnd=[7,8,9,10,11,0,1,2,3,4,5,6].map(m=>[MON[m],dates.filter(d=>parseYmd(d).getMonth()===m).length]).filter(p=>p[1]>0);
   const timer=sumTimer(list), snitt=avgStars(list), ps=parkShare(list);
+  const parkD=list.filter(e=>!e.topptur&&e.park!=null&&e.park>50).length, friD=list.filter(e=>!e.topptur&&e.park!=null&&e.park<=50).length;
   const triks=[]; list.forEach(e=>splitTriks(e.triks).forEach(t=>triks.push([t,e])));
   const sisteUke=SEASON===seasonOf(today())?today():dates[n-1];
-  return `<div class="card">
+  return `${demo?`<div class="upd"><span><b>Eksempel.</b> Slik ser sesongen ut når det er logget noen dager. Ingenting av dette er lagret.</span><button class="btn sm" data-demo="0">Skjul</button></div>`:""}<div class="card">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h3 style="margin:0">Sesongen</h3>
       <select id="sesongvalg" aria-label="Velg sesong">${ss.map(y=>`<option value="${y}" ${y===SEASON?"selected":""}>${seasonLabel(y)}</option>`).join("")}</select></div>
     <div style="margin-top:14px"><span class="big-n">${n}</span> <span style="font-size:20px;font-weight:600">${n===1?"skidag":"skidager"}</span></div>
@@ -246,9 +256,11 @@ function viewSesong(){
       <div class="stat"><b>${longestStreak(dates)}</b><span>flest dager på rad</span></div>
       <div class="stat"><b>${triks.length}</b><span>nye triks</span></div>
       <div class="stat"><b>${turer.length}</b><span>${turer.length===1?"topptur":"toppturer"}</span></div>
+      <div class="stat"><b>${parkD}</b><span>${parkD===1?"dag":"dager"} med mest park</span></div>
+      <div class="stat"><b>${friD}</b><span>${friD===1?"dag":"dager"} med mest frikjøring</span></div>
       <div class="stat"><b>${snitt==null?"–":String(snitt).replace(".",",")+" ★"}</b><span>snitt på dagene</span></div>
       <div class="stat"><b>${esc(shortDate(dates[n-1]))}</b><span>siste dag</span></div>
-    </div>`:`<p class="muted">Ingen skidager logget denne sesongen ennå.</p>`}
+    </div>`:`<p class="muted">Ingen skidager logget denne sesongen ennå.</p>${!LOG.length?`<button class="btn sm" data-demo="1">Vis eksempel</button>`:""}`}
   </div>
   ${n?`${triks.length?`<div class="card"><h3 style="margin-top:0">Nye triks landet <span class="val">${triks.length}</span></h3>${triks.map(t=>`<div class="tl"><b>${esc(t[0])}</b> <small>${esc(shortDate(t[1].dato))}, ${esc(t[1].sted)}</small></div>`).join("")}</div>`:""}
   <div class="card"><h3 style="margin-top:0">Skidager per uke</h3>${weekChart(weekSeries(dates,dates[0],sisteUke))}</div>
@@ -341,6 +353,7 @@ document.addEventListener("click",ev=>{
   if(d.angre){ DEL=null; render(); return; }
   if(d.slett){ LOG=LOG.filter(x=>x.id!==d.slett); DEL=null; save(); MSG={t:"Økta er slettet."}; render(); return; }
   if(d.backup){ downloadBackup(); return; }
+  if(d.demo){ DEMO=d.demo==="1"; render(); return; }
 });
 /* føre-ruta: dra prikken. Hardt-mykt bortover, vått-tørt oppover. Trinn på 5. */
 let PAD=false;
@@ -366,7 +379,7 @@ window.addEventListener("hashchange",()=>{ if(tab()!=="logg"&&!F.editId) MSG=nul
 render();
 
 /* ============ OPPDATERING ============ */
-const APP_VERSION="2026-12-30-180658";
+const APP_VERSION="2026-12-30-180758";
 async function checkUpdate(){
   if(APP_VERSION.startsWith("__")) return;
   try{ const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"}); if(!r.ok) return;
