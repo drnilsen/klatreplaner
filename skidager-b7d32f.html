@@ -85,6 +85,17 @@ svg text{fill:var(--muted);font-size:11px}
 svg .bars rect{fill:var(--accent)} svg .bars rect:nth-child(even){fill:var(--lilla)}
 svg .ax{stroke:var(--line);stroke-width:1}
 .tl{padding:8px 0;border-bottom:1px solid var(--line)} .tl:last-child{border-bottom:0} .tl small{color:var(--muted)}
+.maal{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)} .maal:last-of-type{border-bottom:0}
+.maal .x{flex:1;min-width:0} .maal .x small{display:block;color:var(--muted);font-size:13px}
+.maal .kryss{flex:0 0 34px;height:34px;border-radius:50%;border:2px solid var(--line);background:none;color:#fff;font-weight:900;font-size:18px;padding:0}
+.maal.ok .kryss{background:var(--tq);border-color:var(--tq)} .maal.ok b{text-decoration:line-through;text-decoration-color:var(--tq)}
+.hjulrad{display:grid;grid-template-columns:1.25fr .8fr 1.15fr;gap:8px}
+.hjul{height:120px;overflow-y:auto;scroll-snap-type:y mandatory;border-radius:12px;background:var(--bg);border:1px solid var(--line);padding:40px 0;scrollbar-width:none;overscroll-behavior:contain;
+  background-image:linear-gradient(var(--accent-soft),var(--accent-soft));background-size:100% 40px;background-position:0 40px;background-repeat:no-repeat;background-attachment:local,scroll}
+.hjul{background-attachment:scroll} .hjul::-webkit-scrollbar{display:none}
+.hjul>div{height:40px;line-height:40px;text-align:center;scroll-snap-align:center;color:var(--muted);font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px;cursor:pointer}
+.hjul>div.on{color:var(--accent);font-weight:800;font-size:16.5px}
+.hjul.av{opacity:.35;pointer-events:none}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
@@ -124,17 +135,36 @@ function parkShare(list){ let t=0,p=0; list.forEach(e=>{ if(e.topptur||e.park==n
 function sumTimer(list){ return list.reduce((s,e)=>s+(+e.timer||0),0); }
 function splitTriks(s){ return String(s||"").split(/[,\n;]/).map(x=>x.trim()).filter(Boolean); }
 function avgStars(list){ const s=list.filter(e=>e.stjerner>0); return s.length?Math.round(s.reduce((a,e)=>a+e.stjerner,0)/s.length*10)/10:null; }
+/* Navn på triks ut fra akse, rotasjon, switch og grab. Flipper har ikke rotasjon. ("Cork",720,false,"Safety") -> "Cork 720 safety" */
+const FLIPPER=["Backflip","Frontflip","Sideflip","Double backflip"];
+function trickName(akse,rot,sw,grab){ const flip=FLIPPER.includes(akse), a=akse==="Vanlig spinn"?"":akse;
+  let n=flip?akse:(a?a+" ":"")+rot; if(grab&&grab!=="Uten grab") n+=" "+grab.toLowerCase();
+  return sw?"Switch "+n.charAt(0).toLowerCase()+n.slice(1):n; }
+/* Et mål er nådd når det er krysset av for hånd, eller når trikset står som nytt triks i loggen for sesongen. */
+function goalDone(m,landet){ return !!m.done||landet.some(t=>sameKey(t,m.t)); }
 /*END*/
 
 const KEY="skidager", LS_KEY=KEY+"-logg-v1";
 const HURTIG=["Tusten","Bjorli","Skorgedalen"];
 const ANLEGG=["Tusten","Bjorli","Skorgedalen","Strandafjellet","Ørskogfjellet","Arena Overøye","Fjellsetra","Sæterlia (Surnadal)","Volda skisenter","Ørsta skisenter","Harpefossen","Oppdal","Vassfjellet","Hemsedal","Geilo","Hovden","Myrkdalen","Voss Resort","Sogndal Hodlekve","Trysil","Hafjell","Kvitfjell","Skeikampen","Beitostølen","Norefjell","Røldal","Folgefonna","Stryn sommerski","Galdhøpiggen sommerski","Åre","Sälen"];
+const AKSER=["Vanlig spinn","Cork","Bio","Rodeo","Misty","Flatspin","Double cork","Triple cork","Backflip","Frontflip","Sideflip","Double backflip"];
+const ROT=[180,360,540,720,900,1080,1260,1440,1620];
+const GRAB=["Uten grab","Safety","Mute","Japan","Tail","Blunt","Nose","Stale","Truck driver","Critical","Octo","Seatbelt","Double grab"];
+const HJ=40; /* høyde per linje i rullehjulene */
 const FORE=["Pudder","Nysnø","Preppa","Hardt","Is","Skare","Slush","Våt snø"];
 
 function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
 function lsSet(k,v){ try{ localStorage.setItem(k,v); return true; }catch(e){ return false; } }
 let LOG=[]; try{ const j=JSON.parse(lsGet(LS_KEY)||"[]"); if(Array.isArray(j)) LOG=j; }catch(e){ LOG=[]; }
 function save(){ return lsSet(LS_KEY,JSON.stringify(LOG)); }
+/* mål: triks han vil lande, per sesong. {"2026":[{id,t,done}]} */
+const MAAL_KEY=KEY+"-maal-v1";
+let MAAL={}; try{ const j=JSON.parse(lsGet(MAAL_KEY)||"{}"); if(j&&typeof j==="object"&&!Array.isArray(j)) MAAL=j; }catch(e){ MAAL={}; }
+function saveMaal(){ return lsSet(MAAL_KEY,JSON.stringify(MAAL)); }
+function landetI(y){ const o=[]; LOG.filter(e=>seasonOf(e.dato)===y).forEach(e=>splitTriks(e.triks).forEach(t=>o.push(t))); return o; }
+function aapneMaal(y){ const l=landetI(y); return (MAAL[y]||[]).filter(m=>!goalDone(m,l)); }
+let G={akse:"Cork",rot:720,grab:"Uten grab",sw:false}, GDEL=null, GMSG=null;
+const DEMOMAAL=[{id:"d1",t:"Switch 540"},{id:"d2",t:"Backflip"},{id:"d3",t:"Cork 720"},{id:"d4",t:"Rodeo 540"},{id:"d5",t:"Switch 180"}];
 function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function today(){ return ymd(new Date()); }
 function yesterday(){ const d=new Date(); d.setDate(d.getDate()-1); return ymd(d); }
@@ -202,6 +232,12 @@ function viewLogg(){
     <textarea id="ovde" placeholder="F.eks. switch 5, rails, landinger" aria-label="Hva du øvde på">${esc(F.ovde)}</textarea>
     <h3>Nye triks du satte</h3>
     <input type="text" id="triks" placeholder="Skill flere med komma" value="${esc(F.triks)}" autocomplete="off" aria-label="Nye triks">
+    ${(m=>m.length?`<p class="muted" style="margin:10px 0 6px">Fra målene dine – trykk hvis du satte det:</p><div class="chips">${m.map(x=>`<button class="chip ${splitTriks(F.triks).some(t=>sameKey(t,x.t))?"on":""}" data-maaltriks="${esc(x.t)}">${esc(x.t)}</button>`).join("")}</div>`:"")(aapneMaal(seasonOf(F.dato)))}
+    <p class="muted" style="margin:12px 0 6px">Eller bygg trikset:</p>
+    <div class="hjulrad">${hjul("akse",AKSER,G.akse,false)}${hjul("rot",ROT,G.rot,FLIPPER.includes(G.akse))}${hjul("grab",GRAB,G.grab,false)}</div>
+    <div class="ends"><span>Akse</span><span>Rotasjon</span><span>Grab</span></div>
+    <div class="chips" style="margin-top:8px;align-items:center"><button class="chip ${G.sw?"on":""}" data-gsw="1">Switch</button>
+      <button class="btn" style="flex:1;background:var(--accent-soft);color:var(--accent);font-weight:700" data-triksny="1">Legg til <span id="gNavn">${esc(trickName(G.akse,G.rot,G.sw,G.grab))}</span></button></div>
 
     <h3>Hvor bra var dagen?</h3>
     <div class="stars" role="group" aria-label="Stjerner">${[1,2,3,4,5].map(n=>`<button class="${n<=F.stjerner?"on":""}" data-stjerne="${n}" aria-label="${n} av 5">★</button>`).join("")}</div>
@@ -222,6 +258,34 @@ function weekChart(ws){ /* søylediagram: skidager per uke */
   return `<div style="overflow-x:auto"><svg viewBox="0 0 ${W} ${H}" width="100%" style="min-width:${Math.min(W,ws.length*9+30)}px" role="img" aria-label="Skidager per uke">
     <line class="ax" x1="24" y1="${base}" x2="${W}" y2="${base}"/><line class="ax" x1="24" y1="${top}" x2="${W}" y2="${top}" stroke-dasharray="3 3"/>
     <text x="0" y="${top+4}">${max}</text><text x="0" y="${base}">0</text><g class="bars">${b}</g>${lab}</svg></div>`; }
+
+function maalCard(demo,triks){
+  const list=demo?DEMOMAAL:(MAAL[SEASON]||[]), landet=triks.map(t=>t[0]), nDone=list.filter(m=>goalDone(m,landet)).length, flip=FLIPPER.includes(G.akse);
+  const rows=list.map(m=>{ const hit=triks.find(t=>sameKey(t[0],m.t)), done=goalDone(m,landet);
+    return `<div class="maal ${done?"ok":""}"><button class="kryss" ${demo||hit?"disabled":""} data-maalkryss="${esc(m.id)}" aria-label="${done?"Landet":"Ikke landet ennå"}">${done?"✓":""}</button>
+      <div class="x"><b>${esc(m.t)}</b>${hit?`<small>Landet ${esc(shortDate(hit[1].dato))}, ${esc(hit[1].sted)}</small>`:done?`<small>Landet</small>`:""}</div>
+      ${demo?"":GDEL===m.id?`<button class="btn sm stop" data-maalslett="${esc(m.id)}">Fjern?</button>`:`<button class="btn sm" data-maalspor="${esc(m.id)}" aria-label="Fjern mål">✕</button>`}</div>`; }).join("");
+  return `<div class="card"><h3 style="margin-top:0">Mål: triks jeg vil lande ${list.length?`<span class="val">${nDone} av ${list.length}</span>`:""}</h3>
+    ${list.length?`<div class="bar" style="grid-template-columns:1fr"><span class="s"><i style="width:${Math.round(nDone/list.length*100)}%"></i></span></div>${rows}`:`<p class="muted" style="margin:0">Ingen mål satt for ${seasonLabel(SEASON)} ennå.</p>`}
+    ${demo?"":`<h3>Nytt mål</h3>${GMSG?`<div class="toast stop">${esc(GMSG)}</div>`:""}
+    <div class="hjulrad">${hjul("akse",AKSER,G.akse,false)}${hjul("rot",ROT,G.rot,flip)}${hjul("grab",GRAB,G.grab,false)}</div>
+    <div class="ends"><span>Akse</span><span>Rotasjon</span><span>Grab</span></div>
+    <div class="chips" style="margin-top:8px;align-items:center"><button class="chip ${G.sw?"on":""}" data-gsw="1">Switch</button>
+      <button class="btn" style="flex:1;background:var(--accent);color:var(--accent-ink);font-weight:700" data-maalny="1">Legg til <span id="gNavn">${esc(trickName(G.akse,G.rot,G.sw,G.grab))}</span></button></div>
+    <div class="chips" style="margin-top:8px;flex-wrap:nowrap"><input type="text" id="gEget" placeholder="Eget mål, f.eks. 270 on rail" autocomplete="off" aria-label="Eget mål"><button class="btn" data-maaleget="1">Legg til</button></div>`}
+  </div>`;
+}
+function hjul(key,vals,val,off){ return `<div class="hjul ${off?"av":""}" data-hjul="${key}" role="listbox" aria-label="${key}">${vals.map(v=>`<div class="${v===val?"on":""}" role="option">${esc(v)}</div>`).join("")}</div>`; }
+const HJVALS={akse:()=>AKSER,rot:()=>ROT,grab:()=>GRAB};
+function hjulPlasser(){ document.querySelectorAll(".hjul").forEach(h=>{ const i=HJVALS[h.dataset.hjul]().indexOf(G[h.dataset.hjul]); h.scrollTop=Math.max(0,i)*HJ; }); }
+function hjulLes(h){ const k=h.dataset.hjul, v=HJVALS[k](), i=Math.min(v.length-1,Math.max(0,Math.round(h.scrollTop/HJ))); if(G[k]===v[i]) return;
+  G[k]=v[i]; [...h.children].forEach((c,j)=>c.classList.toggle("on",j===i));
+  const n=document.getElementById("gNavn"); if(n) n.textContent=trickName(G.akse,G.rot,G.sw,G.grab);
+  if(k==="akse"){ const r=document.querySelector('.hjul[data-hjul="rot"]'); if(r) r.classList.toggle("av",FLIPPER.includes(G.akse)); } }
+document.addEventListener("scroll",ev=>{ const h=ev.target; if(h&&h.classList&&h.classList.contains("hjul")) hjulLes(h); },true);
+function addMaal(t){ t=String(t||"").trim(); if(!t){ GMSG="Skriv inn et mål først."; return; }
+  const l=MAAL[SEASON]||(MAAL[SEASON]=[]); if(l.some(m=>sameKey(m.t,t))){ GMSG=t+" står allerede som mål."; return; }
+  l.push({id:newId(),t:t,done:false}); GMSG=saveMaal()?null:"Fikk ikke lagret på telefonen."; }
 
 function viewSesong(){
   const ss=seasons(); if(SEASON==null||!ss.includes(SEASON)) SEASON=ss[0];
@@ -248,6 +312,7 @@ function viewSesong(){
       <div class="stat"><b>${esc(shortDate(dates[n-1]))}</b><span>siste dag</span></div>
     </div>`:`<p class="muted">Ingen skidager logget denne sesongen ennå.</p>${!LOG.length?`<button class="btn sm" data-demo="1">Vis eksempel</button>`:""}`}
   </div>
+  ${maalCard(demo,triks)}
   ${n?`${triks.length?`<div class="card"><h3 style="margin-top:0">Nye triks landet <span class="val">${triks.length}</span></h3>${triks.map(t=>`<div class="tl"><b>${esc(t[0])}</b> <small>${esc(shortDate(t[1].dato))}, ${esc(t[1].sted)}</small></div>`).join("")}</div>`:""}
   <div class="card"><h3 style="margin-top:0">Skidager per uke</h3>${weekChart(weekSeries(dates,dates[0],sisteUke))}</div>
   <div class="card"><h3 style="margin-top:0">Måneder</h3>${bars(mnd)}</div>
@@ -281,6 +346,7 @@ function tab(){ const h=location.hash.slice(1); return ["logg","sesong","dager"]
 function render(){
   const t=tab(); document.querySelectorAll("nav.tabs a").forEach(a=>a.classList.toggle("on",a.dataset.t===t));
   document.getElementById("view").innerHTML=t==="sesong"?viewSesong():t==="dager"?viewDager():viewLogg();
+  hjulPlasser();
   const n=uniqueDates(LOG.filter(e=>seasonOf(e.dato)===seasonOf(today()))).length;
   document.getElementById("sub").textContent=n+(n===1?" dag":" dager")+" i "+seasonLabel(seasonOf(today()));
 }
@@ -307,7 +373,7 @@ function lagre(){
 }
 
 function downloadBackup(){
-  const blob=new Blob([JSON.stringify({app:KEY,lagret:new Date().toISOString(),dager:LOG},null,1)],{type:"application/json"});
+  const blob=new Blob([JSON.stringify({app:KEY,lagret:new Date().toISOString(),dager:LOG,maal:MAAL},null,1)],{type:"application/json"});
   const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=KEY+"-logg-"+today()+".json";
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),5000);
 }
@@ -319,12 +385,15 @@ function restore(file){
         const park=e.park==null?null:Math.min(100,Math.max(0,+e.park||0));
         LOG.push({id:String(e.id||newId()),dato:e.dato,topptur:!!e.topptur,sted:String(e.sted),timer:Math.min(24,Math.max(0,+e.timer||0)),park:e.topptur?null:park,
           fore:String(e.fore||""),ovde:String(e.ovde||""),triks:String(e.triks||""),stjerner:Math.min(5,Math.max(0,Math.round(+e.stjerner||0)))}); ny++; });
-      save(); MSG={t:"Hentet inn "+ny+(ny===1?" ny økt.":" nye økter.")};
+      if(j&&j.maal&&typeof j.maal==="object") Object.keys(j.maal).forEach(y=>{ if(!/^\d{4}$/.test(y)||!Array.isArray(j.maal[y])) return; const l=MAAL[y]||(MAAL[y]=[]);
+        j.maal[y].forEach(m=>{ if(m&&m.t&&!l.some(x=>sameKey(x.t,String(m.t)))) l.push({id:String(m.id||newId()),t:String(m.t),done:!!m.done}); }); });
+      saveMaal(); save(); MSG={t:"Hentet inn "+ny+(ny===1?" ny økt.":" nye økter.")};
     }catch(e){ MSG={t:"Fila kunne ikke leses som en skilogg.",stop:1}; } render(); };
   r.readAsText(file);
 }
 
 document.addEventListener("click",ev=>{
+  const hv=ev.target.closest(".hjul>div"); if(hv){ const h=hv.parentNode; h.scrollTo({top:[...h.children].indexOf(hv)*HJ,behavior:"smooth"}); return; }
   const el=ev.target.closest("button"); if(!el) return; const d=el.dataset;
   if(d.dato){ readInputs(); MSG=null; if(d.dato==="idag"){F.dato=today();F.annen=false;} else if(d.dato==="igar"){F.dato=yesterday();F.annen=false;} else F.annen=true; render(); if(F.annen){ const i=document.getElementById("dato"); if(i) i.focus(); } return; }
   if(d.tt){ readInputs(); MSG=null; F.topptur=d.tt==="1"; render(); if(F.topptur){ const i=document.getElementById("fjell"); if(i) i.focus(); } return; }
@@ -340,6 +409,14 @@ document.addEventListener("click",ev=>{
   if(d.angre){ DEL=null; render(); return; }
   if(d.slett){ LOG=LOG.filter(x=>x.id!==d.slett); DEL=null; save(); MSG={t:"Økta er slettet."}; render(); return; }
   if(d.backup){ downloadBackup(); return; }
+  if(d.maaltriks){ readInputs(); const l=splitTriks(F.triks), i=l.findIndex(t=>sameKey(t,d.maaltriks)); if(i>=0) l.splice(i,1); else l.push(d.maaltriks); F.triks=l.join(", "); render(); return; }
+  if(d.gsw){ readInputs(); G.sw=!G.sw; GMSG=null; render(); return; }
+  if(d.triksny){ readInputs(); const l=splitTriks(F.triks), t=trickName(G.akse,G.rot,G.sw,G.grab); if(!l.some(x=>sameKey(x,t))) l.push(t); F.triks=l.join(", "); render(); return; }
+  if(d.maalny){ addMaal(trickName(G.akse,G.rot,G.sw,G.grab)); GDEL=null; render(); return; }
+  if(d.maaleget){ const i=document.getElementById("gEget"); addMaal(i?i.value:""); GDEL=null; render(); return; }
+  if(d.maalkryss){ const m=(MAAL[SEASON]||[]).find(x=>x.id===d.maalkryss); if(m){ m.done=!m.done; saveMaal(); } GDEL=null; render(); return; }
+  if(d.maalspor){ GDEL=d.maalspor; render(); return; }
+  if(d.maalslett){ MAAL[SEASON]=(MAAL[SEASON]||[]).filter(x=>x.id!==d.maalslett); GDEL=null; saveMaal(); render(); return; }
   if(d.demo){ DEMO=d.demo==="1"; render(); return; }
 });
 document.addEventListener("input",ev=>{ const t=ev.target; /* slidere: oppdater bare teksten, ikke hele skjermen */
@@ -350,14 +427,14 @@ document.addEventListener("change",ev=>{
   const t=ev.target;
   if(t.id==="dato"&&t.value){ readInputs(); F.dato=t.value>today()?today():t.value; F.annen=true; render(); }
   if(t.id==="sted"){ const v=t.value.trim(); readInputs(); F.sted=v; render(); }
-  if(t.id==="sesongvalg"){ SEASON=+t.value; render(); }
+  if(t.id==="sesongvalg"){ SEASON=+t.value; GDEL=null; GMSG=null; render(); }
   if(t.id==="restoreFile"&&t.files[0]) restore(t.files[0]);
 });
-window.addEventListener("hashchange",()=>{ if(tab()!=="logg"&&!F.editId) MSG=null; DEL=null; render(); window.scrollTo(0,0); });
+window.addEventListener("hashchange",()=>{ if(tab()!=="logg"&&!F.editId) MSG=null; DEL=null; GDEL=null; GMSG=null; render(); window.scrollTo(0,0); });
 render();
 
 /* ============ OPPDATERING ============ */
-const APP_VERSION="2026-12-30-181651";
+const APP_VERSION="2026-12-31-142033";
 async function checkUpdate(){
   if(APP_VERSION.startsWith("__")) return;
   try{ const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"}); if(!r.ok) return;
